@@ -1,93 +1,32 @@
-# Convex Component Template
+# convex-webhooks
 
-This is a Convex component, ready to be published on npm.
+A Convex component for secure, token-based webhook callbacks. Generate
+short-lived, optionally single-use tokens that validate incoming webhook
+requests before executing your handler.
 
-To create your own component:
+## Why?
 
-1. Write code in src/component for your component. Component-specific tables,
-   queries, mutations, and actions go here.
-1. Write code in src/client for the Class that interfaces with the component.
-   This is the bridge your users will access to get information into and out of
-   your component
-1. Write example usage in example/convex/example.ts.
-1. Delete the text in this readme until `---` and flesh out the README.
-1. Publish to npm with `npm run alpha` or `npm run release`.
+When integrating with external services that support callbacks (payment
+processors, transcription services, etc.), you need a way to:
 
-To develop your component run a dev process in the example project:
+1. Generate a secure callback URL to give to the external service
+2. Validate that incoming requests actually came from a legitimate callback
+3. Optionally ensure tokens can only be used once
+4. Optionally block workflow execution until the callback arrives
 
-```sh
-npm i
-npm run dev
-```
-
-`npm i` will do the install and an initial build. `npm run dev` will start a
-file watcher to re-build the component, as well as the example project frontend
-and backend, which does codegen and installs the component.
-
-Modify the schema and index files in src/component/ to define your component.
-
-Write a client for using this component in src/client/index.ts.
-
-If you won't be adding frontend code (e.g. React components) to this component
-you can delete "./react" references in package.json and "src/react/" directory.
-If you will be adding frontend code, add a peer dependency on React in
-package.json.
-
-### Component Directory structure
-
-```
-.
-├── README.md           documentation of your component
-├── package.json        component name, version number, other metadata
-├── package-lock.json   Components are like libraries, package-lock.json
-│                       is .gitignored and ignored by consumers.
-├── src
-│   ├── component/
-│   │   ├── _generated/ Files here are generated for the component.
-│   │   ├── convex.config.ts  Name your component here and use other components
-│   │   ├── lib.ts    Define functions here and in new files in this directory
-│   │   └── schema.ts   schema specific to this component
-│   ├── client/
-│   │   └── index.ts    Code that needs to run in the app that uses the
-│   │                   component. Generally the app interacts directly with
-│   │                   the component's exposed API (src/component/*).
-│   └── react/          Code intended to be used on the frontend goes here.
-│       │               Your are free to delete this if this component
-│       │               does not provide code.
-│       └── index.ts
-├── example/            example Convex app that uses this component
-│   └── convex/
-│       ├── _generated/       Files here are generated for the example app.
-│       ├── convex.config.ts  Imports and uses this component
-│       ├── myFunctions.ts    Functions that use the component
-│       └── schema.ts         Example app schema
-└── dist/               Publishing artifacts will be created here.
-```
-
----
-
-# Convex Webhooks
-
-[![npm version](https://badge.fury.io/js/convex-webhooks.svg)](https://badge.fury.io/js/convex-webhooks)
-
-<!-- START: Include on https://convex.dev/components -->
-
-- [ ] What is some compelling syntax as a hook?
-- [ ] Why should you use this component?
-- [ ] Links to docs / other resources?
-
-Found a bug? Feature request?
-[File it here](https://github.com/wantpinow/convex-webhooks/issues).
+This component handles all of that with a simple API.
 
 ## Installation
 
-Create a `convex.config.ts` file in your app's `convex/` folder and install the
-component by calling `use`:
+```bash
+npm install convex-webhooks
+```
 
-```ts
-// convex/convex.config.ts
+Register the component in your `convex/convex.config.ts`:
+
+```typescript
 import { defineApp } from "convex/server";
-import webhooks from "convex-webhooks/convex.config.js";
+import webhooks from "convex-webhooks/convex.config";
 
 const app = defineApp();
 app.use(webhooks);
@@ -95,30 +34,328 @@ app.use(webhooks);
 export default app;
 ```
 
+If using `WorkflowWebhook`, also install and register `@convex-dev/workflow`:
+
+```bash
+npm install @convex-dev/workflow
+```
+
+```typescript
+import { defineApp } from "convex/server";
+import webhooks from "convex-webhooks/convex.config";
+import workflow from "@convex-dev/workflow/convex.config";
+
+const app = defineApp();
+app.use(webhooks);
+app.use(workflow);
+
+export default app;
+```
+
 ## Usage
 
-```ts
+This component provides two classes:
+
+- **`Webhook`** — For use in actions. Generate tokens and handle callbacks
+  independently.
+- **`WorkflowWebhook`** — For use with `@convex-dev/workflow`. Generate tokens
+  and `await` the callback within a workflow.
+
+### `Webhook` — Standalone Callbacks
+
+Use `Webhook` when you need to generate a callback URL from an action and handle
+the callback independently.
+
+#### 1. Define the webhook
+
+```typescript
+// convex/example.ts
+import { action } from "./_generated/server";
 import { Webhook } from "convex-webhooks";
 import { components } from "./_generated/api";
 
 export const webhook = new Webhook(
   components.webhooks,
-  "/webhook/example",
+  "/webhook/transcription", // HTTP route path
   async (ctx, request) => {
-    // called once the token has been validated
-    console.log("webhook called with request url", request.url);
+    // Called after token validation succeeds
+    const body = await request.json();
+    console.log("Transcription complete:", body);
     return new Response(null, { status: 200 });
+  },
+  {
+    duration: "30m", // Default token lifetime
+    singleUse: true, // Default: tokens invalidate after first use
   },
 );
 ```
 
-See more example usage in [example.ts](./example/convex/example.ts).
+#### 2. Register the HTTP route
 
-<!-- END: Include on https://convex.dev/components -->
+```typescript
+// convex/http.ts
+import { httpRouter } from "convex/server";
+import { webhook } from "./example";
 
-Run the example:
+const http = httpRouter();
+webhook.registerWebhook(http);
 
-```sh
-npm i
-npm run dev
+export default http;
 ```
+
+#### 3. Generate tokens and use them
+
+```typescript
+// convex/example.ts
+export const startTranscription = action({
+  args: { audioUrl: v.string() },
+  handler: async (ctx, args) => {
+    // Generate a short-lived, single-use token
+    const token = await webhook.generateToken(ctx, {
+      duration: "5m",
+      singleUse: true,
+    });
+
+    // Pass the callback URL to the external service
+    await fetch("https://api.transcription-service.com/transcribe", {
+      method: "POST",
+      body: JSON.stringify({
+        audioUrl: args.audioUrl,
+        callbackUrl: token.url, // e.g., https://your-app.convex.site/webhook/transcription?token=abc123
+      }),
+    });
+  },
+});
+```
+
+### `WorkflowWebhook` — Await Callbacks in Workflows
+
+Use `WorkflowWebhook` when you need to pause a workflow until the callback
+arrives. This is useful for orchestrating multi-step processes where you need
+the callback result to continue.
+
+#### 1. Define the workflow webhook
+
+```typescript
+// convex/example.ts
+import { internalAction, mutation } from "./_generated/server";
+import { v } from "convex/values";
+import { WorkflowWebhook } from "convex-webhooks";
+import { WorkflowManager } from "@convex-dev/workflow";
+import { components, internal } from "./_generated/api";
+
+export const workflow = new WorkflowManager(components.workflow);
+
+export const transcriptionWebhook = new WorkflowWebhook(
+  components.webhooks,
+  workflow,
+  "/workflow/transcription",
+  async (ctx, request) => {
+    // Parse and return the callback payload
+    // This value will be returned by `token.wait()`
+    const body = await request.json();
+    return body;
+  },
+  {
+    duration: "1h",
+    singleUse: true,
+  },
+);
+```
+
+#### 2. Register the HTTP route
+
+```typescript
+// convex/http.ts
+import { httpRouter } from "convex/server";
+import { transcriptionWebhook } from "./example";
+
+const http = httpRouter();
+transcriptionWebhook.registerWebhook(http);
+
+export default http;
+```
+
+#### 3. Use in a workflow
+
+```typescript
+// convex/example.ts
+export const processAudio = workflow.define({
+  args: {
+    audioUrl: v.string(),
+    baseUrl: v.string(), // Required: pass CONVEX_SITE_URL through args
+  },
+  handler: async (ctx, args) => {
+    // Generate token (baseUrl required since workflows can't access process.env)
+    const token = await transcriptionWebhook.generateToken(ctx, {
+      baseUrl: args.baseUrl,
+    });
+
+    // Call external service with callback URL
+    await ctx.runAction(internal.example.callTranscriptionApi, {
+      audioUrl: args.audioUrl,
+      callbackUrl: token.url,
+    });
+
+    // Block until the webhook callback arrives
+    const result = await token.wait();
+
+    // Continue workflow with the callback result
+    console.log("Transcription result:", result);
+    return result;
+  },
+});
+
+export const callTranscriptionApi = internalAction({
+  args: { audioUrl: v.string(), callbackUrl: v.string() },
+  handler: async (ctx, args) => {
+    await fetch("https://api.transcription-service.com/transcribe", {
+      method: "POST",
+      body: JSON.stringify({
+        audioUrl: args.audioUrl,
+        callbackUrl: args.callbackUrl,
+      }),
+    });
+  },
+});
+
+// Start the workflow from a mutation
+export const startProcessing = mutation({
+  args: { audioUrl: v.string() },
+  handler: async (ctx, args) => {
+    await workflow.start(ctx, internal.example.processAudio, {
+      audioUrl: args.audioUrl,
+      baseUrl: process.env.CONVEX_SITE_URL!, // Available in mutations
+    });
+  },
+});
+```
+
+## API Reference
+
+### `Webhook`
+
+```typescript
+new Webhook(component, path, handler, options?)
+```
+
+| Parameter   | Type                                                      | Description                                    |
+| ----------- | --------------------------------------------------------- | ---------------------------------------------- |
+| `component` | `ComponentApi`                                            | The webhooks component (`components.webhooks`) |
+| `path`      | `string`                                                  | HTTP route path (e.g., `/webhook/example`)     |
+| `handler`   | `(ctx: ActionCtx, request: Request) => Promise<Response>` | Called after token validation                  |
+| `options`   | `WebhookOptions`                                          | Default token options                          |
+
+#### `webhook.generateToken(ctx, options?)`
+
+Generate a new token from an action context.
+
+| Option      | Type       | Default | Description                  |
+| ----------- | ---------- | ------- | ---------------------------- |
+| `duration`  | `Duration` | `"30m"` | Token lifetime               |
+| `singleUse` | `boolean`  | `false` | Delete token after first use |
+
+Returns:
+
+```typescript
+{
+  token: string;      // The raw token
+  url: string;        // Full callback URL with token
+  expiresAt?: number; // Expiration timestamp (ms)
+  singleUse?: boolean;
+}
+```
+
+### `WorkflowWebhook`
+
+```typescript
+new WorkflowWebhook(component, workflow, path, handler, options?)
+```
+
+| Parameter   | Type                                                 | Description                                  |
+| ----------- | ---------------------------------------------------- | -------------------------------------------- |
+| `component` | `ComponentApi`                                       | The webhooks component                       |
+| `workflow`  | `WorkflowManager`                                    | Your workflow manager instance               |
+| `path`      | `string`                                             | HTTP route path                              |
+| `handler`   | `(ctx: ActionCtx, request: Request) => Promise<any>` | Parse callback and return value for `wait()` |
+| `options`   | `WebhookOptions`                                     | Default token options                        |
+
+#### `workflowWebhook.generateToken(ctx, options)`
+
+Generate a token from a workflow context.
+
+| Option      | Type       | Required | Description                                    |
+| ----------- | ---------- | -------- | ---------------------------------------------- |
+| `baseUrl`   | `string`   | **Yes**  | `CONVEX_SITE_URL` (pass through workflow args) |
+| `duration`  | `Duration` | No       | Token lifetime                                 |
+| `singleUse` | `boolean`  | No       | Delete token after first use                   |
+
+Returns:
+
+```typescript
+{
+  token: string;
+  url: string;
+  expiresAt?: number;
+  singleUse?: boolean;
+  wait: () => Promise<any>; // Blocks until callback arrives
+}
+```
+
+### `Duration`
+
+Token lifetime can be specified as:
+
+- `"30s"`, `"1m"`, `"5m"`, `"30m"`, `"1h"`, `"6h"`, `"12h"`, `"1d"`, `"7d"`
+- A number (seconds)
+
+## How It Works
+
+### Architecture
+
+The component maintains an isolated `tokens` table with the following schema:
+
+```typescript
+tokens: defineTable({
+  path: v.string(), // Webhook route path
+  token: v.string(), // Random token string
+  expiresAt: v.optional(v.number()), // Expiration timestamp
+  singleUse: v.optional(v.boolean()), // Delete after validation
+  workflowId: v.optional(v.string()), // Associated workflow (WorkflowWebhook only)
+}).index("by_path_and_token", ["path", "token"]);
+```
+
+### Token Lifecycle
+
+1. **Generation**: `generateToken()` creates a random token, stores it in the
+   component's database, and returns a full URL.
+
+2. **Validation**: When a request hits the webhook route, the component:
+   - Extracts the token from `?token=` query parameter
+   - Looks up the token by path + token value
+   - Checks expiration
+   - Deletes the token if `singleUse: true`
+   - Calls your handler if validation passes
+
+3. **Workflow Integration** (WorkflowWebhook only):
+   - Tokens are associated with a `workflowId`
+   - When the callback arrives, the handler's return value is sent as an event
+     to the workflow
+   - `token.wait()` blocks the workflow until this event arrives
+
+### Environment Variables in Workflows
+
+Workflow contexts don't have access to `process.env`. The recommended pattern
+is:
+
+1. Accept `baseUrl` as a workflow argument
+2. Pass `process.env.CONVEX_SITE_URL` when starting the workflow (from a
+   mutation/action where it's available)
+3. Pass it to `generateToken()` within the workflow
+
+This follows the
+[Convex pattern for environment variables in components](https://docs.convex.dev/components/authoring#environment-variables).
+
+## License
+
+Apache-2.0
