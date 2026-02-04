@@ -7,5 +7,6 @@ export default defineSchema({
     token: v.string(),
     expiresAt: v.optional(v.number()),
     singleUse: v.optional(v.boolean()),
+    workflowId: v.optional(v.string()),
   }).index("by_path_and_token", ["path", "token"]),
 });

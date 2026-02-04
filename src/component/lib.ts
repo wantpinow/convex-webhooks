@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation } from "./_generated/server.js";
+import { mutation, query } from "./_generated/server.js";
 
 // Duration can be a number (seconds) or a string literal
 export const durationValidator = v.union(
@@ -56,12 +56,14 @@ export const generateToken = mutation({
     path: v.string(),
     expiresAt: v.optional(v.number()),
     singleUse: v.optional(v.boolean()),
+    workflowId: v.optional(v.string()),
   },
   returns: v.object({
     token: v.string(),
     url: v.string(),
     expiresAt: v.optional(v.number()),
     singleUse: v.optional(v.boolean()),
+    workflowId: v.optional(v.string()),
   }),
   handler: async (ctx, args) => {
     const token = randomToken();
@@ -71,18 +73,18 @@ export const generateToken = mutation({
       token,
       expiresAt: args.expiresAt,
       singleUse: args.singleUse,
+      workflowId: args.workflowId,
     });
     return { token, url, expiresAt: args.expiresAt, singleUse: args.singleUse };
   },
 });
 
 // Use mutation instead of query so we can delete single-use tokens
-export const validateToken = mutation({
+export const getAndValidateToken = mutation({
   args: {
     path: v.string(),
     token: v.string(),
   },
-  returns: v.boolean(),
   handler: async (ctx, args) => {
     const tokenDoc = await ctx.db
       .query("tokens")
@@ -91,16 +93,24 @@ export const validateToken = mutation({
       )
       .unique();
     if (!tokenDoc) {
-      return false;
+      throw new Error("Token not found");
     }
     // Check if token has expired (if expiresAt is set)
     if (tokenDoc.expiresAt !== undefined && Date.now() > tokenDoc.expiresAt) {
-      return false;
+      throw new Error("Token has expired");
     }
     // Delete single-use tokens after validation
     if (tokenDoc.singleUse) {
       await ctx.db.delete(tokenDoc._id);
     }
-    return true;
+    return tokenDoc;
+  },
+});
+
+export const helloWorld = query({
+  args: {},
+  returns: v.string(),
+  handler: async (ctx) => {
+    return "hello world";
   },
 });

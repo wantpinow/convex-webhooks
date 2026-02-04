@@ -32,16 +32,24 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           expiresAt?: number;
           path: string;
           singleUse?: boolean;
+          workflowId?: string;
         },
-        { expiresAt?: number; singleUse?: boolean; token: string; url: string },
+        {
+          expiresAt?: number;
+          singleUse?: boolean;
+          token: string;
+          url: string;
+          workflowId?: string;
+        },
         Name
       >;
-      validateToken: FunctionReference<
+      getAndValidateToken: FunctionReference<
         "mutation",
         "internal",
         { path: string; token: string },
-        boolean,
+        any,
         Name
       >;
+      helloWorld: FunctionReference<"query", "internal", {}, string, Name>;
     };
   };
