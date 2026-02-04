@@ -49,5 +49,5 @@ export declare const internal: FilterApi<
 >;
 
 export declare const components: {
-  convexEphemeralWebhooks: import("convex-ephemeral-webhooks/_generated/component.js").ComponentApi<"convexEphemeralWebhooks">;
+  ephemeralWebhooks: import("convex-ephemeral-webhooks/_generated/component.js").ComponentApi<"ephemeralWebhooks">;
 };

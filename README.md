@@ -87,10 +87,10 @@ component by calling `use`:
 ```ts
 // convex/convex.config.ts
 import { defineApp } from "convex/server";
-import convexEphemeralWebhooks from "convex-ephemeral-webhooks/convex.config.js";
+import ephemeralWebhooks from "convex-ephemeral-webhooks/convex.config.js";
 
 const app = defineApp();
-app.use(convexEphemeralWebhooks);
+app.use(ephemeralWebhooks);
 
 export default app;
 ```
@@ -103,7 +103,7 @@ import { components } from "./_generated/api";
 export const addComment = mutation({
   args: { text: v.string(), targetId: v.string() },
   handler: async (ctx, args) => {
-    return await ctx.runMutation(components.convexEphemeralWebhooks.lib.add, {
+    return await ctx.runMutation(components.ephemeralWebhooks.lib.add, {
       text: args.text,
       targetId: args.targetId,
       userId: await getAuthUserId(ctx),
@@ -125,7 +125,7 @@ import { components } from "./_generated/api";
 
 const http = httpRouter();
 
-registerRoutes(http, components.convexEphemeralWebhooks, {
+registerRoutes(http, components.ephemeralWebhooks, {
   pathPrefix: "/comments",
 });
 

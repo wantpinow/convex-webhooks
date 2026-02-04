@@ -24,6 +24,24 @@ import type { FunctionReference } from "convex/server";
 export type ComponentApi<Name extends string | undefined = string | undefined> =
   {
     lib: {
-      hello: FunctionReference<"query", "internal", {}, string, Name>;
+      generateToken: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          baseUrl: string;
+          expiresAt?: number;
+          path: string;
+          singleUse?: boolean;
+        },
+        { expiresAt?: number; singleUse?: boolean; token: string; url: string },
+        Name
+      >;
+      validateToken: FunctionReference<
+        "mutation",
+        "internal",
+        { path: string; token: string },
+        boolean,
+        Name
+      >;
     };
   };

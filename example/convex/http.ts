@@ -1,15 +1,28 @@
 import { httpRouter } from "convex/server";
+import { webhook } from "./example";
+import { httpAction } from "./_generated/server";
 
 const http = httpRouter();
 
-// Register HTTP routes for the component here if needed
-// Example:
-// http.route({
-//   path: "/api/hello",
-//   method: "GET",
-//   handler: httpAction(async (ctx, request) => {
-//     return new Response("Hello!", { status: 200 });
-//   }),
-// });
+webhook.registerWebhook(http);
+
+// dummy consumer endpoint for testing
+http.route({
+  path: "/consumer",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const { callbackUrl } = await request.json();
+
+    // call the callback url with the token
+    await fetch(callbackUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+
+    return new Response(null, { status: 200 });
+  }),
+});
 
 export default http;
