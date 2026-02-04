@@ -1,10 +1,10 @@
 {
-  "name": "convex-ephemeral-webhooks",
-  "description": "A convex ephemeral webhooks component for Convex.",
-  "repository": "github:wantpinow/convex-ephemeral-webhooks",
-  "homepage": "https://github.com/wantpinow/convex-ephemeral-webhooks#readme",
+  "name": "convex-webhooks",
+  "description": "A webhooks component for Convex.",
+  "repository": "github:wantpinow/convex-webhooks",
+  "homepage": "https://github.com/wantpinow/convex-webhooks#readme",
   "bugs": {
-    "url": "https://github.com/wantpinow/convex-ephemeral-webhooks/issues"
+    "url": "https://github.com/wantpinow/convex-webhooks/issues"
   },
   "version": "0.1.0",
   "license": "Apache-2.0",

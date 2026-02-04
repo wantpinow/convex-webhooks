@@ -1,9 +1,9 @@
 import { action } from "./_generated/server.js";
-import { Webhook } from "convex-ephemeral-webhooks";
+import { Webhook } from "convex-webhooks";
 import { components } from "./_generated/api.js";
 
 export const webhook = new Webhook(
-  components.ephemeralWebhooks,
+  components.webhooks,
   "/webhook/example",
   async (ctx, request) => {
     // called once the token has been validated

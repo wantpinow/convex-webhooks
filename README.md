@@ -66,9 +66,9 @@ package.json.
 
 ---
 
-# Convex Convex Ephemeral Webhooks
+# Convex Webhooks
 
-[![npm version](https://badge.fury.io/js/@example%2Fconvex-ephemeral-webhooks.svg)](https://badge.fury.io/js/@example%2Fconvex-ephemeral-webhooks)
+[![npm version](https://badge.fury.io/js/convex-webhooks.svg)](https://badge.fury.io/js/convex-webhooks)
 
 <!-- START: Include on https://convex.dev/components -->
 
@@ -77,7 +77,7 @@ package.json.
 - [ ] Links to docs / other resources?
 
 Found a bug? Feature request?
-[File it here](https://github.com/wantpinow/convex-ephemeral-webhooks/issues).
+[File it here](https://github.com/wantpinow/convex-webhooks/issues).
 
 ## Installation
 
@@ -87,10 +87,10 @@ component by calling `use`:
 ```ts
 // convex/convex.config.ts
 import { defineApp } from "convex/server";
-import ephemeralWebhooks from "convex-ephemeral-webhooks/convex.config.js";
+import webhooks from "convex-webhooks/convex.config.js";
 
 const app = defineApp();
-app.use(ephemeralWebhooks);
+app.use(webhooks);
 
 export default app;
 ```
@@ -98,43 +98,21 @@ export default app;
 ## Usage
 
 ```ts
+import { Webhook } from "convex-webhooks";
 import { components } from "./_generated/api";
 
-export const addComment = mutation({
-  args: { text: v.string(), targetId: v.string() },
-  handler: async (ctx, args) => {
-    return await ctx.runMutation(components.ephemeralWebhooks.lib.add, {
-      text: args.text,
-      targetId: args.targetId,
-      userId: await getAuthUserId(ctx),
-    });
+export const webhook = new Webhook(
+  components.webhooks,
+  "/webhook/example",
+  async (ctx, request) => {
+    // called once the token has been validated
+    console.log("webhook called with request url", request.url);
+    return new Response(null, { status: 200 });
   },
-});
+);
 ```
 
 See more example usage in [example.ts](./example/convex/example.ts).
-
-### HTTP Routes
-
-You can register HTTP routes for the component to expose HTTP endpoints:
-
-```ts
-import { httpRouter } from "convex/server";
-import { registerRoutes } from "convex-ephemeral-webhooks";
-import { components } from "./_generated/api";
-
-const http = httpRouter();
-
-registerRoutes(http, components.ephemeralWebhooks, {
-  pathPrefix: "/comments",
-});
-
-export default http;
-```
-
-This will expose a GET endpoint that returns the most recent comment as JSON.
-The endpoint requires a `targetId` query parameter. See
-[http.ts](./example/convex/http.ts) for a complete example.
 
 <!-- END: Include on https://convex.dev/components -->
 
